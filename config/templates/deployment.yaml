@@ -23,6 +23,10 @@ spec:
         app.kubernetes.io/component: broker
     spec:
       serviceAccountName: gha-broker
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+{{ toYaml . | indent 8 }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         seccompProfile:

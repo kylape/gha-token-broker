@@ -54,6 +54,13 @@ resources:
     cpu: 500m
     memory: 256Mi
 
+# Scheduling pin. The published image is amd64-only (the CI build is
+# --platform=linux/amd64), so the arch pin is part of the chart's
+# contract; deployments add worker-role pins via their Application
+# values (see the deploying Application for the fleet's node pin).
+nodeSelector:
+  kubernetes.io/arch: amd64
+
 # Named rights presets workloads can reference by name (rights:
 # <name>) — define a rule set once, reuse it across entries. The
 # rules are copied into each referencing workload's own Role, so
