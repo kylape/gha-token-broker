@@ -1,0 +1,19 @@
+# Dev/check-only dependencies (never in the artifact): the test
+# suite, the linter, and cryptography for test keygen — pinned to the
+# same upstream version the artifact's Red Hat RPM ships, along with
+# its cffi/pycparser chain (the RPM equivalents in the artifact).
+# This file must be self-contained under --require-hashes (the lint
+# step installs it alone): packaging is pinned here AND in
+# requirements.in — keep the versions identical (a mismatch fails
+# loudly when both files are installed together).
+# Hashes are transcribed into requirements-dev.txt by
+# scripts/refresh-hashes.py.
+cffi==2.1.1
+cryptography==41.0.7
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pycparser==3.12
+pygments==2.21.0
+pytest==9.2.0
+ruff==0.17.6

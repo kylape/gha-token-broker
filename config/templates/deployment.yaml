@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gha-broker
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: gha-broker
+    app.kubernetes.io/name: gha-token-broker
+    app.kubernetes.io/component: broker
+spec:
+  # Two replicas: a rollout is zero-downtime and a single bad pod boot
+  # cannot take the exchange down. The config secret is env-baked, so
+  # config changes require a rollout restart — see the README.
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: gha-broker
+  template:
+    metadata:
+      labels:
+        app: gha-broker
+        app.kubernetes.io/name: gha-token-broker
+        app.kubernetes.io/component: broker
+    spec:
+      serviceAccountName: gha-broker
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: broker
+          image: "{{ .Values.image.repository }}@{{ required `image.digest must be set by the deploying Application (deliberate release pinning)` .Values.image.digest }}"
+          ports:
+            - name: https
+              containerPort: 8443
+          env:
+            - name: TTL_MIN
+              value: {{ .Values.ttl.min | quote }}
+            - name: TTL_MAX
+              value: {{ .Values.ttl.max | quote }}
+            # WORKLOAD_AUDIENCE and WORKLOAD_ALLOWLIST arrive from the
+            # config secret (out-of-band). optional: true is
+            # deliberate: with no config the pods stay healthy and the
+            # endpoint fails closed with 503, so a missing secret is a
+            # loud non-outage.
+          envFrom:
+            - secretRef:
+                name: {{ .Values.configSecret.name }}
+                optional: {{ .Values.configSecret.optional }}
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/tls
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: https
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: https
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ .Values.tlsSecretName }}

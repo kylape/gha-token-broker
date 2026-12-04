@@ -1,0 +1,103 @@
+# Per-workload wiring, rendered from the workloads list in values.yaml.
+#
+# For each entry:
+#   * the workload ServiceAccount — the identity an authorized run of
+#     that repo collapses into
+#   * a rights Role + RoleBinding — what the minted token can do
+#     (declared here so the whole chain is git-managed; the legacy
+#     hand-created Role it supersedes stays untouched until the
+#     cutover removes it)
+#   * a mint Role — the broker's authority to TokenRequest for
+#     exactly this one SA (single-entry resourceNames by
+#     construction), plus its RoleBinding
+#
+# This is the RBAC half of the two-key design: it wires what is
+# POSSIBLE. The out-of-band gha-broker-config allowlist decides what
+# is ALLOWED — a mint requires both to agree.
+{{- range .Values.workloads }}
+{{- /* Resolve rights: a string names a preset from rightsPresets
+       (fail the render on an unknown name — a typo must be loud,
+       not a silently rights-less workload); a list is inline rules;
+       absent/empty means identity with no rights. */}}
+{{- $presets := $.Values.rightsPresets | default dict }}
+{{- $rights := list }}
+{{- if kindIs "string" .rights }}
+{{-   $preset := index $presets .rights }}
+{{-   if not $preset }}
+{{-     fail (printf "workload %s references unknown rights preset %q" .serviceAccount .rights) }}
+{{-   end }}
+{{-   $rights = $preset }}
+{{- else if .rights }}
+{{-   $rights = .rights }}
+{{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .serviceAccount }}
+  namespace: {{ .namespace }}
+  labels:
+    app.kubernetes.io/name: gha-token-broker
+    app.kubernetes.io/component: workload-identity
+  annotations:
+    inference.redhat.com/broker-workload: {{ .repo | quote }}
+{{- if $rights }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .serviceAccount }}-rights
+  namespace: {{ .namespace }}
+  labels:
+    app.kubernetes.io/name: gha-token-broker
+    app.kubernetes.io/component: workload-identity
+rules:
+{{ toYaml $rights | indent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .serviceAccount }}-rights
+  namespace: {{ .namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .serviceAccount }}-rights
+subjects:
+  - kind: ServiceAccount
+    name: {{ .serviceAccount }}
+    namespace: {{ .namespace }}
+{{- end }}
+---
+# The broker's authority to mint for this one SA — and nothing else.
+# The gha-broker ServiceAccount (ci-workload-identity) is the subject;
+# resourceNames pins the single target. A mismatch with the allowlist
+# fails closed at mint time (the API server rejects the request).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gha-broker-mint-{{ .serviceAccount }}
+  namespace: {{ .namespace }}
+  labels:
+    app.kubernetes.io/name: gha-token-broker
+    app.kubernetes.io/component: workload-identity
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts/token"]
+    verbs: ["create"]
+    resourceNames: ["{{ .serviceAccount }}"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gha-broker-mint-{{ .serviceAccount }}
+  namespace: {{ .namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: gha-broker-mint-{{ .serviceAccount }}
+subjects:
+  - kind: ServiceAccount
+    name: gha-broker
+    namespace: {{ $.Values.namespace }}
+{{- end }}

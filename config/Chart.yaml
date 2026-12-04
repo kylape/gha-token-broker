@@ -1,0 +1,8 @@
+apiVersion: v2
+name: gha-token-broker
+description: >-
+  GitHub Actions OIDC to ServiceAccount token exchange broker: mints
+  short-lived, allowlist-scoped cluster credentials for CI jobs.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

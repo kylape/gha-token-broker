@@ -1,0 +1,75 @@
+# gha-token-broker chart defaults.
+#
+# This chart is deployment-agnostic: the environment's configuration
+# — the image digest (deliberate release pinning), the rights
+# presets, and the workloads list — is supplied by the deploying
+# ArgoCD Application's helm values, not here. See the README for the
+# values shape and the two-key onboarding design.
+#
+# TWO-KEY DESIGN: the workloads list wired by the deploying values
+# makes minting POSSIBLE (cluster RBAC, reviewed where the
+# environment lives); the out-of-band gha-broker-config secret's
+# allowlist decides what is ALLOWED. A mint requires both to agree —
+# onboarding a repo is two deliberate acts in two places, by design.
+
+# The broker's own namespace (part of its documented contract: the
+# service DNS names and the CA mount path derive from it).
+namespace: ci-workload-identity
+
+replicaCount: 2
+
+image:
+  repository: quay.io/klape/gha-token-broker
+  # No default: every deployment pins the digest it intends to ship.
+  # The chart fails to render without one — deliberate release
+  # pinning, set by the deploying Application.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# The OpenShift service serving certificate (injected by the
+# service-ca operator via the annotation on the Service); gunicorn
+# terminates TLS with it. Clients verify against the service CA
+# mounted into CI job pods by the platform.
+tlsSecretName: gha-broker-tls
+
+# WORKLOAD_AUDIENCE + WORKLOAD_ALLOWLIST arrive from this secret,
+# applied out of band (never in this repo). optional: deliberate —
+# with it absent the pods stay healthy and /token fails closed 503.
+configSecret:
+  name: gha-broker-config
+  optional: true
+
+# TTL bounds for minted tokens, in seconds. The floor is the kube
+# TokenRequest minimum (600s); the ceiling covers the longest e2e
+# job (environment up blocks up to 45m, then the suite).
+ttl:
+  min: 600
+  max: 14400
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Named rights presets workloads can reference by name (rights:
+# <name>) — define a rule set once, reuse it across entries. The
+# rules are copied into each referencing workload's own Role, so
+# every workload stays self-contained and onboarding remains purely
+# additive. Referencing an unknown preset name fails the chart
+# render loudly rather than silently granting no rights.
+# Supplied by the deploying Application (environment policy).
+rightsPresets: {}
+
+# Workloads the broker may mint for. Each entry renders: the
+# workload ServiceAccount, a rights Role + RoleBinding (what the
+# minted token can do in the cluster), and a mint Role whose
+# resourceNames holds exactly that one SA (single-entry by
+# construction, so onboarding is purely additive).
+#
+# rights: a preset NAME (string), an inline rule LIST for a one-off,
+# or empty/omitted for identity with no rights (test/mint-only).
+# Supplied by the deploying Application (environment policy).
+workloads: []

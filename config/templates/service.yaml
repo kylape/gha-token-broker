@@ -1,0 +1,20 @@
+# ClusterIP only: every consumer is an ARC runner pod inside the
+# cluster. The serving-cert annotation makes the service-ca operator
+# issue the TLS certificate (covering this service's DNS names) that
+# gunicorn serves; clients verify it against the service CA mounted
+# into check job pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gha-broker
+  namespace: {{ .Values.namespace }}
+  annotations:
+    service.beta.kubernetes.io/serving-cert-secret-name: {{ .Values.tlsSecretName }}
+spec:
+  type: ClusterIP
+  selector:
+    app: gha-broker
+  ports:
+    - name: https
+      port: 443
+      targetPort: 8443
