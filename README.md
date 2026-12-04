@@ -151,7 +151,7 @@ pods stay healthy.
 ## TLS
 
 ClusterIP only — consumers are ARC runner pods in-cluster. The Service
-carries the `service.beta.kubernetes.io/serving-cert-secret-name`
+carries the `service.beta.openshift.io/serving-cert-secret-name`
 annotation; gunicorn terminates TLS with the issued cert.
 
 Clients verify against the cluster's service-signing CA, which the
