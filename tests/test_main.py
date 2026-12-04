@@ -268,3 +268,46 @@ def test_healthz():
     resp = client.get("/healthz")
     assert resp.status_code == 200
     assert resp.text == "ok"
+
+
+class TestErrorContract:
+    def test_unknown_route_is_json_not_html(self):
+        client, _ = make_client()
+        resp = client.get("/nope")
+        assert resp.status_code == 404
+        assert resp.json["error"] == "not_found"
+        assert resp.content_type.startswith("application/json")
+
+    def test_unhandled_exception_is_json_not_html(self):
+        # Found live in Phase 5: a malformed JWT escaped the verifier
+        # as an unhandled exception and Flask answered with an HTML
+        # 500 page, violating the error contract. Whatever escapes
+        # now must render as JSON.
+        class ExplodingVerifier:
+            def verify(self, raw, audience):
+                raise RuntimeError("boom")
+
+        app = create_app(
+            audience=AUDIENCE,
+            allowlist_raw=ALLOWLIST_JSON,
+            verifier=ExplodingVerifier(),
+            minter=FakeMinter(),
+        )
+        app.testing = False
+        app.config["PROPAGATE_EXCEPTIONS"] = False
+        resp = app.test_client().post(
+            "/token", headers={"Authorization": "Bearer valid"}, json={"ttl_seconds": 600}
+        )
+        assert resp.status_code == 500
+        assert resp.json["error"] == "internal_error"
+        assert resp.content_type.startswith("application/json")
+
+    def test_bad_bearer_is_401_not_500(self):
+        # The exact live probe that found the bug: a non-JWT bearer
+        # must be a JSON 401, never an HTML 500.
+        client, _ = make_client()
+        resp = client.post(
+            "/token", headers={"Authorization": "Bearer not-a-jwt"}, json={"ttl_seconds": 600}
+        )
+        assert resp.status_code == 401
+        assert resp.json["error"] == "invalid_token"

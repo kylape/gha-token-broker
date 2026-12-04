@@ -21,6 +21,7 @@ import logging
 import os
 
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 
 from .allowlist import Entry, build_allowlist, match_entry
 from .k8s import MintError, TokenMinter
@@ -179,6 +180,19 @@ def create_app(
     @app.get("/healthz")
     def healthz():
         return "ok", 200
+
+    @app.errorhandler(Exception)
+    def unhandled(error):
+        # The error contract is JSON, always — an escaped exception
+        # must never leak an HTML error page. HTTPExceptions (404 on
+        # unknown paths, etc.) render as JSON too; anything else is
+        # logged with traceback server-side and returns a generic 500
+        # with no internals.
+        if isinstance(error, HTTPException):
+            code = "not_found" if error.code == 404 else "http_error"
+            return _werr(error.code or 500, code, error.name.lower())
+        log.exception("unhandled error")
+        return _werr(500, "internal_error", "unhandled server error")
 
     return app
 

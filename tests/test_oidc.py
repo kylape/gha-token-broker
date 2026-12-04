@@ -108,3 +108,12 @@ class TestDiscovery:
 
     def test_issuer_is_the_github_constant(self):
         assert GH_OIDC_ISSUER == "https://token.actions.githubusercontent.com"
+
+    def test_malformed_token_rejected_before_any_network(self):
+        # A token without dot-separated segments fails JWT header
+        # parsing LOCALLY — no discovery or JWKS fetch happens. PyJWT
+        # raises a raw DecodeError there (an InvalidTokenError, NOT a
+        # PyJWKClientError); the live 500 this guards against escaped
+        # the typed except-chain and was found in Phase 5 validation.
+        with pytest.raises(InvalidToken):
+            GitHubOidcVerifier().verify("not-a-jwt", AUDIENCE)

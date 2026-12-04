@@ -68,7 +68,7 @@ class GitHubOidcVerifier:
             key = self._signing_key(raw_token)
         except PyJWKClientConnectionError as exc:
             raise OidcUnavailable("oidc keys unavailable") from exc
-        except PyJWKClientError as exc:
+        except (PyJWKClientError, jwt.InvalidTokenError) as exc:
             raise InvalidToken("unverifiable token") from exc
         try:
             return jwt.decode(
