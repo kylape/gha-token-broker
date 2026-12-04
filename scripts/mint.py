@@ -45,8 +45,20 @@ def err(msg: str) -> None:
 
 
 def oidc_token(audience: str) -> str:
-    url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
-    token = os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+    # The request env only exists on jobs with id-token: write; its
+    # absence means either "not a GHA job" or "missing permission" —
+    # both are setup errors worth naming, not KeyErrors.
+    url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL", "")
+    token = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "")
+    if not url or not token:
+        if "GITHUB_ACTIONS" in os.environ:
+            raise SystemExit(
+                "mint: ACTIONS_ID_TOKEN_REQUEST_URL is not set — the job needs "
+                "'permissions: id-token: write' to mint OIDC tokens"
+            )
+        raise SystemExit(
+            "mint: not running inside GitHub Actions (ACTIONS_ID_TOKEN_REQUEST_URL is unset)"
+        )
     sep = "&" if "?" in url else "?"
     req = urllib.request.Request(
         f"{url}{sep}audience={urllib.parse.quote(audience)}",
