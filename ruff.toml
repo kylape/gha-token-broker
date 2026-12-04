@@ -9,3 +9,8 @@ select = ["E", "F", "I", "B", "UP", "S"]
 [lint.per-file-ignores]
 # asserts and magic values are fine in tests
 "tests/*" = ["S101", "S105", "S106"]
+# mint.py is stdlib-only by design (it must run in the plain base
+# image with nothing installed); its URLs come from the Actions
+# runtime env and CLI args, and main() enforces https:// on the
+# broker URL.
+"scripts/mint.py" = ["S310"]

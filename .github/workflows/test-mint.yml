@@ -1,0 +1,46 @@
+# Live validation of the full workload-identity chain:
+#
+#   job (id-token: write) -> GitHub OIDC token (audience-bound)
+#   -> broker exchange -> ServiceAccount token -> SelfSubjectReview
+#
+# The audience comes from a repo secret: fork PRs never see repo
+# secrets, so on a fork this workflow fails at the audience check —
+# that is the fork-boundary proof, working.
+name: test-mint
+
+on:
+  workflow_dispatch: {}
+  pull_request: {}
+
+permissions:
+  id-token: write
+
+jobs:
+  mint:
+    runs-on: gha-token-broker
+    container: registry.access.redhat.com/ubi9/python-312@sha256:54fc29ab4bb45392a483adb2483cb50698ed24781d06770f639f17b17626e976
+    steps:
+      - name: fetch source
+        run: |
+          set -eu
+          if [ -n "${{ github.event.pull_request.number }}" ]; then
+            curl -sL "https://github.com/${{ github.repository }}/archive/refs/pull/${{ github.event.pull_request.number }}/head.tar.gz" \
+              | tar xz --strip-components=1
+          else
+            curl -sL "https://github.com/${{ github.repository }}/archive/${{ github.sha }}.tar.gz" \
+              | tar xz --strip-components=1
+          fi
+      - name: mint and verify
+        env:
+          OIDC_AUDIENCE: ${{ secrets.OIDC_AUDIENCE }}
+          # Cluster-internal URL (unreachable off-cluster); the CA
+          # bundle the CI platform mounts into job pods verifies it.
+          GHA_TOKEN_BROKER_URL: https://gha-broker.ci-workload-identity.svc.cluster.local
+        run: |
+          set -eu
+          if [ -z "$OIDC_AUDIENCE" ]; then
+            echo "OIDC_AUDIENCE not available — on fork PRs repo secrets are withheld."
+            echo "This failure IS the fork boundary working as designed."
+            exit 1
+          fi
+          python3 scripts/mint.py --whoami --ttl 600
